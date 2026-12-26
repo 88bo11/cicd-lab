@@ -9,11 +9,15 @@ jobs:
     env:
       ANSIBLE_CONFIG: /home/fanshiyuan/code/cicd-lab/ansible.cfg
     steps:
-      - uses: actions/checkout@v4
+      - name: sync code via ssh
+        run: |
+          git clone https://github.com/88bo11/cicd-lab.git src || true
+          cd src && git fetch origin main && git checkout -B main origin/main
       - name: test and build
         run: |
+          cd src/demo
           export PATH=$PATH:/usr/local/go/bin
-          cd demo && go vet main.go
+          go vet main.go
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o $GITHUB_WORKSPACE/app-bin main.go
       - name: canary deploy to node1
         run: |
