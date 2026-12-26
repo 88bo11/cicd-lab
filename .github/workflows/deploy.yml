@@ -9,10 +9,11 @@ jobs:
     env:
       ANSIBLE_CONFIG: /home/fanshiyuan/code/cicd-lab/ansible.cfg
     steps:
-      - name: sync code via ssh
+      - name: sync code locally
         run: |
-          git clone https://github.com/88bo11/cicd-lab.git src || true
-          cd src && git fetch origin main && git checkout -B main origin/main
+          rm -rf src
+          git clone -q /home/fanshiyuan/code/cicd-lab src
+          cd src && git checkout -q -f $GITHUB_SHA
       - name: test and build
         run: |
           cd src/demo
