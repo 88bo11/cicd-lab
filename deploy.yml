@@ -13,6 +13,9 @@
         mode: '0755'
 
     - block:
+        - name: backup unit file
+          shell: "cp -f /etc/systemd/system/cicd-demo.service /etc/systemd/system/cicd-demo.service.bak || true"
+
         - name: write systemd unit
           copy:
             dest: /etc/systemd/system/cicd-demo.service
@@ -55,20 +58,8 @@
           delay: 2
 
       rescue:
-        - name: restore previous unit
-          copy:
-            dest: /etc/systemd/system/cicd-demo.service
-            mode: '0644'
-            content: |
-              [Unit]
-              Description=cicd-lab demo service
-              After=network.target
-              [Service]
-              ExecStart=/opt/cicd-demo/app
-              Environment=APP_VER={{ prev_tag }} APP_MODE=normal
-              Restart=always
-              [Install]
-              WantedBy=multi-user.target
+        - name: restore previous unit file
+          shell: "cp -f /etc/systemd/system/cicd-demo.service.bak /etc/systemd/system/cicd-demo.service || true"
 
         - name: restore backup binary
           shell: "test ! -f /opt/cicd-demo/app.bak || (cp -f /opt/cicd-demo/app.bak /opt/cicd-demo/app && chmod 755 /opt/cicd-demo/app)"
