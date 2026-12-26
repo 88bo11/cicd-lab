@@ -1,0 +1,23 @@
+name: cicd-demo
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  release:
+    runs-on: self-hosted
+    env:
+      ANSIBLE_CONFIG: /home/fanshiyuan/code/cicd-lab/ansible.cfg
+    steps:
+      - uses: actions/checkout@v4
+      - name: test and build
+        run: |
+          export PATH=$PATH:/usr/local/go/bin
+          cd demo && go vet main.go
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o $GITHUB_WORKSPACE/app-bin main.go
+      - name: canary deploy to node1
+        run: |
+          ansible-playbook -i /home/fanshiyuan/code/cicd-lab/inventory.ini /home/fanshiyuan/code/cicd-lab/deploy.yml --limit node1 -e bin_src=$GITHUB_WORKSPACE/app-bin -e tag=${GITHUB_SHA::7}
+      - name: rollout to all nodes
+        run: |
+          ansible-playbook -i /home/fanshiyuan/code/cicd-lab/inventory.ini /home/fanshiyuan/code/cicd-lab/deploy.yml -e bin_src=$GITHUB_WORKSPACE/app-bin -e tag=${GITHUB_SHA::7}

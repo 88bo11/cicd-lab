@@ -1,0 +1,90 @@
+- hosts: web
+  serial: 1
+  vars:
+    tag: "v1"
+    mode: "normal"
+    prev_tag: "previous"
+    bin_src: "/home/fanshiyuan/code/cicd-lab/demo/app"
+  tasks:
+    - name: prepare dir
+      file:
+        path: /opt/cicd-demo
+        state: directory
+        mode: '0755'
+
+    - block:
+        - name: write systemd unit
+          copy:
+            dest: /etc/systemd/system/cicd-demo.service
+            mode: '0644'
+            content: |
+              [Unit]
+              Description=cicd-lab demo service
+              After=network.target
+              [Service]
+              ExecStart=/opt/cicd-demo/app
+              Environment=APP_VER={{ tag }} APP_MODE={{ mode }}
+              Restart=always
+              [Install]
+              WantedBy=multi-user.target
+
+        - name: backup current binary
+          shell: "cp -f /opt/cicd-demo/app /opt/cicd-demo/app.bak || true"
+
+        - name: upload new binary to temp name
+          copy:
+            src: "{{ bin_src }}"
+            dest: /opt/cicd-demo/app.new
+            mode: '0755'
+
+        - name: atomic replace
+          command: "mv -f /opt/cicd-demo/app.new /opt/cicd-demo/app"
+
+        - name: restart service
+          systemd:
+            name: cicd-demo
+            daemon_reload: yes
+            enabled: yes
+            state: restarted
+
+        - name: health check
+          uri:
+            url: "http://127.0.0.1:18080/version"
+            return_content: yes
+          retries: 5
+          delay: 2
+
+      rescue:
+        - name: restore previous unit
+          copy:
+            dest: /etc/systemd/system/cicd-demo.service
+            mode: '0644'
+            content: |
+              [Unit]
+              Description=cicd-lab demo service
+              After=network.target
+              [Service]
+              ExecStart=/opt/cicd-demo/app
+              Environment=APP_VER={{ prev_tag }} APP_MODE=normal
+              Restart=always
+              [Install]
+              WantedBy=multi-user.target
+
+        - name: restore backup binary
+          shell: "test ! -f /opt/cicd-demo/app.bak || (cp -f /opt/cicd-demo/app.bak /opt/cicd-demo/app && chmod 755 /opt/cicd-demo/app)"
+
+        - name: restart prev
+          systemd:
+            name: cicd-demo
+            daemon_reload: yes
+            state: restarted
+
+        - name: verify rollback
+          uri:
+            url: "http://127.0.0.1:18080/version"
+          retries: 5
+          delay: 2
+
+        - name: report rollback
+          fail:
+            msg: "deploy failed, rolled back to {{ prev_tag }}"
