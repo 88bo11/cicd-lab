@@ -7,3 +7,4 @@
 - 独立 `inventory.ini` / `ansible.cfg`
 - 服务名 `cicd-demo`，安装目录 `/opt/cicd-demo`
 - 监听端口 `18080`（健康检查接口 `/version`）
+- trigger run 1798303814
