@@ -8,7 +8,7 @@ import (
 
 func main() {
 	http.HandleFunc("/version", func(w http.ResponseWriter, r *http.Request) {
-		if true {
+		if os.Getenv("APP_MODE") == "broken" {
 			http.Error(w, "boom", http.StatusInternalServerError)
 			return
 		}
