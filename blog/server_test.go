@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -15,6 +16,9 @@ import (
 // 用真实的 Server + Handler + SQLite 跑端到端测试（不连外网、不发邮件）。
 func newTestServer(t *testing.T) (*Server, *httptest.Server, *Mailer) {
 	t.Helper()
+	if os.Getenv("BLOG_TEST_DSN") == "" {
+		t.Skip("未设置 BLOG_TEST_DSN，跳过依赖 MySQL 测试库的用例")
+	}
 	dir := t.TempDir()
 	cfg, err := LoadConfig(filepath.Join(dir, "config.yaml")) // 文件不存在 → 走默认值
 	if err != nil {
@@ -23,17 +27,17 @@ func newTestServer(t *testing.T) (*Server, *httptest.Server, *Mailer) {
 	cfg.Site.Title = "TestBlog"
 	cfg.Site.BaseURL = "http://example.com"
 	cfg.Owner.Banner = "TEST"
-	cfg.DB.Path = filepath.Join(dir, "blog.db")
 	cfg.Server.UploadsDir = filepath.Join(dir, "uploads")
 	cfg.Auth.OwnerEmail = "owner@example.com"
 	cfg.Auth.Secret = "0123456789abcdef0123456789abcdef"
 	cfg.SMTP.DevMode = true
 	cfg.SMTP.Host = ""
 
-	st, err := OpenDB(cfg.DB.Path)
+	st, err := OpenDB(testDSN(t))
 	if err != nil {
 		t.Fatal(err)
 	}
+	cleanTables(st)
 	if err := seedIfEmpty(st); err != nil {
 		t.Fatal(err)
 	}

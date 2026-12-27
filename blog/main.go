@@ -70,7 +70,15 @@ func main() {
 		slog.Warn("未设置 BLOG_SECRET，本次运行使用临时密钥（重启后需重新登录）")
 	}
 
-	store, err := OpenDB(cfg.DB.Path)
+	dsn := os.Getenv("BLOG_DB_DSN")
+	if dsn == "" {
+		dsn = cfg.DB.DSN
+	}
+	if dsn == "" {
+		fmt.Fprintln(os.Stderr, "必须设置环境变量 BLOG_DB_DSN 或 database.dsn")
+		os.Exit(1)
+	}
+	store, err := OpenDB(dsn)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "打开数据库:", err)
 		os.Exit(1)
@@ -145,7 +153,7 @@ func main() {
 		srv.vc.Flush()
 	}()
 
-	slog.Info("博客已启动", "addr", "http://localhost"+cfg.Server.Addr, "db", cfg.DB.Path, "prod", cfg.IsProd(), "fts", store.fts)
+	slog.Info("博客已启动", "addr", "http://localhost"+cfg.Server.Addr, "prod", cfg.IsProd())
 	if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(os.Stderr, "启动失败:", err)
 		os.Exit(1)
@@ -210,7 +218,8 @@ func healthWrapper(next http.Handler) http.Handler {
 		}
 		if r.URL.Path == "/healthz" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			fmt.Fprintln(w, version)
+			hn, _ := os.Hostname()
+			fmt.Fprintf(w, "%s %s\n", version, hn)
 			return
 		}
 		next.ServeHTTP(w, r)

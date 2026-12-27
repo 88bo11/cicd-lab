@@ -8,12 +8,14 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode"
 
-	_ "modernc.org/sqlite" // 纯 Go 实现的 SQLite，CGO_ENABLED=0 也能编译
+	"crypto/sha256"
+	"encoding/json"
+	_ "github.com/go-sql-driver/mysql" // 纯 Go MySQL/MariaDB 驱动
+	"github.com/redis/go-redis/v9"
 )
 
 // ErrNotFound 统一的「没找到」
@@ -21,38 +23,68 @@ var ErrNotFound = errors.New("not found")
 
 // Store 是唯一的数据访问入口。所有 SQL 集中在这里，handler 不碰 SQL。
 type Store struct {
-	db  *sql.DB
-	fts bool // FTS5 可用则 true，否则搜索回退 LIKE
+	db      *sql.DB
+	rdb     *redis.Client
+	cacheNS string // 缓存命名空间（按数据库名隔离，测试与运行互不污染）
 }
 
 //go:embed migrations/*.sql
 var migrationsFS embed.FS
 
-func OpenDB(path string) (*Store, error) {
-	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, fmt.Errorf("创建数据目录 %s: %w", dir, err)
-		}
-	}
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-8000)", filepath.ToSlash(path))
-	db, err := sql.Open("sqlite", dsn)
+func OpenDB(dsn string) (*Store, error) {
+	db, err := sql.Open("mysql", dsn)
 	if err != nil {
 		return nil, err
 	}
-	// SQLite 写是串行的；单连接 + WAL 最稳，不会被 SQLITE_BUSY 咬。读都是微秒级，吞吐足够。
-	db.SetMaxOpenConns(1)
-	s := &Store{db: db}
+	db.SetMaxOpenConns(15)
+	db.SetMaxIdleConns(5)
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("连接 MySQL 失败: %w", err)
+	}
+	// 用数据库名作为缓存命名空间
+	ns := "blog"
+	if idx := strings.LastIndex(dsn, "/"); idx >= 0 {
+		rest := dsn[idx+1:]
+		if q := strings.Index(rest, "?"); q >= 0 {
+			rest = rest[:q]
+		}
+		if rest != "" {
+			ns = rest
+		}
+	}
+	s := &Store{db: db, cacheNS: ns}
 	if err := s.migrate(); err != nil {
 		db.Close()
 		return nil, err
 	}
+	// Redis 缓存客户端：连不上则降级直查 MySQL，不影响博客可用性
+	addr := os.Getenv("BLOG_REDIS_ADDR")
+	if addr == "" {
+		addr = "192.168.229.11:6379"
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr, DB: 5})
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	err = rdb.Ping(ctx).Err()
+	cancel()
+	if err != nil {
+		slog.Warn("Redis 不可用，文章列表缓存降级直查 MySQL", "err", err)
+		_ = rdb.Close()
+	} else {
+		s.rdb = rdb
+	}
 	return s, nil
 }
 
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	if s.rdb != nil {
+		_ = s.rdb.Close()
+	}
+	return s.db.Close()
+}
 
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(64) PRIMARY KEY, applied_at VARCHAR(32) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`); err != nil {
 		return fmt.Errorf("建迁移表: %w", err)
 	}
 	entries, err := migrationsFS.ReadDir("migrations")
@@ -74,20 +106,29 @@ func (s *Store) migrate() error {
 		if err != nil {
 			return err
 		}
-		if _, err := s.db.Exec(string(raw)); err != nil {
-			return fmt.Errorf("执行迁移 %s: %w", e.Name(), err)
+		for _, stmt := range strings.Split(string(raw), ";") {
+			// 去掉每行 -- 注释，过滤空语句
+			var lines []string
+			for _, line := range strings.Split(stmt, "\n") {
+				if i := strings.Index(line, "--"); i >= 0 {
+					line = line[:i]
+				}
+				if strings.TrimSpace(line) != "" {
+					lines = append(lines, line)
+				}
+			}
+			clean := strings.TrimSpace(strings.Join(lines, " "))
+			if clean == "" {
+				continue
+			}
+			if _, err := s.db.Exec(clean); err != nil {
+				return fmt.Errorf("执行迁移 %s: %w (SQL: %s)", e.Name(), err, clean[:min(80, len(clean))])
+			}
 		}
 		if _, err := s.db.Exec(`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, e.Name(), nowISO()); err != nil {
 			return err
 		}
 		slog.Info("已应用迁移", "file", e.Name())
-	}
-	// FTS5 探测：极少数编译版本不带 FTS5，探测失败就回退 LIKE。
-	if _, err := s.db.Exec(`SELECT count(*) FROM posts_fts`); err != nil {
-		slog.Warn("当前 SQLite 不支持 FTS5，搜索回退为 LIKE", "err", err)
-		s.fts = false
-	} else {
-		s.fts = true
 	}
 	return nil
 }
@@ -205,6 +246,40 @@ type PostFilter struct {
 	Status  string // 空 = 只看已发布
 }
 
+type cachedListResult struct {
+	Posts []*Post
+	Total int
+}
+
+func (s *Store) cacheKey(f PostFilter) string {
+	b, _ := json.Marshal(f)
+	return fmt.Sprintf("%s:list:%s:%x", s.cacheNS, s.cacheVersion(), sha256.Sum256(b))
+}
+
+func (s *Store) cacheVersion() string {
+	if s.rdb == nil {
+		return "0"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	v, err := s.rdb.Get(ctx, s.cacheNS+":ver").Result()
+	if err != nil {
+		return "0"
+	}
+	return v
+}
+
+func (s *Store) bumpCacheVersion() {
+	if s.rdb == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if err := s.rdb.Incr(ctx, s.cacheNS+":ver").Err(); err != nil {
+		slog.Warn("Redis 缓存版本号递增失败", "err", err)
+	}
+}
+
 func (s *Store) ListPosts(f PostFilter) (posts []*Post, total int, err error) {
 	if f.Page < 1 {
 		f.Page = 1
@@ -215,6 +290,19 @@ func (s *Store) ListPosts(f PostFilter) (posts []*Post, total int, err error) {
 	if f.Status == "" {
 		f.Status = "published"
 	}
+	key := s.cacheKey(f)
+	if s.rdb != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		val, cerr := s.rdb.Get(ctx, key).Result()
+		cancel()
+		if cerr == nil {
+			var c cachedListResult
+			if json.Unmarshal([]byte(val), &c) == nil {
+				return c.Posts, c.Total, nil
+			}
+		}
+	}
+
 	where := []string{"p.status = ?"}
 	args := []any{f.Status}
 	join := ""
@@ -225,19 +313,9 @@ func (s *Store) ListPosts(f PostFilter) (posts []*Post, total int, err error) {
 		args = append(args, f.Tag)
 	}
 	if q := strings.TrimSpace(f.Query); q != "" {
-		if s.fts {
-			expr := buildFTSQuery(q)
-			if expr != "" {
-				join += " JOIN posts_fts fts ON fts.rowid = p.id"
-				where = append(where, "posts_fts MATCH ?")
-				args = append(args, expr)
-				order = "p.pinned DESC, rank"
-			}
-		} else {
-			like := "%" + escapeLike(q) + "%"
-			where = append(where, "(p.title LIKE ? ESCAPE '\\' OR p.content LIKE ? ESCAPE '\\')")
-			args = append(args, like, like)
-		}
+		like := "%" + escapeLike(q) + "%"
+		where = append(where, "(p.title LIKE ? ESCAPE '\\\\' OR p.content LIKE ? ESCAPE '\\\\')")
+		args = append(args, like, like)
 	}
 	w := strings.Join(where, " AND ")
 	if err = s.db.QueryRow(`SELECT COUNT(*) FROM posts p`+join+` WHERE `+w, args...).Scan(&total); err != nil {
@@ -256,7 +334,17 @@ func (s *Store) ListPosts(f PostFilter) (posts []*Post, total int, err error) {
 		}
 		posts = append(posts, p)
 	}
-	return posts, total, rows.Err()
+	if rows.Err() != nil {
+		return nil, 0, rows.Err()
+	}
+	if s.rdb != nil {
+		if b, merr := json.Marshal(cachedListResult{Posts: posts, Total: total}); merr == nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			_ = s.rdb.Set(ctx, key, b, 60*time.Second).Err()
+			cancel()
+		}
+	}
+	return posts, total, nil
 }
 
 func (s *Store) LatestPosts(n int) ([]*Post, error) {
@@ -342,10 +430,11 @@ func (s *Store) CreatePost(in PostInput) (int64, error) {
 	if err := syncTags(ctx, tx, id, in.Tags); err != nil {
 		return 0, err
 	}
-	if err := syncFTS(ctx, tx, s.fts, id, in.Title, in.Content); err != nil {
+	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
-	return id, tx.Commit()
+	s.bumpCacheVersion()
+	return id, nil
 }
 
 func (s *Store) UpdatePost(id int64, in PostInput) error {
@@ -380,10 +469,11 @@ func (s *Store) UpdatePost(id int64, in PostInput) error {
 	if err := syncTags(ctx, tx, id, in.Tags); err != nil {
 		return err
 	}
-	if err := syncFTS(ctx, tx, s.fts, id, in.Title, in.Content); err != nil {
+	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return tx.Commit()
+	s.bumpCacheVersion()
+	return nil
 }
 
 func (s *Store) DeletePost(id int64) error {
@@ -394,10 +484,8 @@ func (s *Store) DeletePost(id int64) error {
 	if n, _ := res.RowsAffected(); n == 0 {
 		return ErrNotFound
 	}
-	if s.fts {
-		_, err = s.db.Exec(`DELETE FROM posts_fts WHERE rowid = ?`, id)
-	}
-	return err
+	s.bumpCacheVersion()
+	return nil
 }
 
 func syncTags(ctx context.Context, tx *sql.Tx, postID int64, tags []string) error {
@@ -410,7 +498,7 @@ func syncTags(ctx context.Context, tx *sql.Tx, postID int64, tags []string) erro
 		if slug == "" {
 			slug = fmt.Sprintf("tag-%x", []byte(name))
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO tags (name, slug) VALUES (?, ?) ON CONFLICT(slug) DO NOTHING`, name, slug); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT IGNORE INTO tags (name, slug) VALUES (?, ?)`, name, slug); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO post_tags (post_id, tag_id) SELECT ?, id FROM tags WHERE slug = ?`, postID, slug); err != nil {
@@ -418,17 +506,6 @@ func syncTags(ctx context.Context, tx *sql.Tx, postID int64, tags []string) erro
 		}
 	}
 	return nil
-}
-
-func syncFTS(ctx context.Context, tx *sql.Tx, enabled bool, id int64, title, content string) error {
-	if !enabled {
-		return nil
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM posts_fts WHERE rowid = ?`, id); err != nil {
-		return err
-	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO posts_fts (rowid, title, body) VALUES (?,?,?)`, id, cjkTokenize(title), cjkTokenize(content))
-	return err
 }
 
 // FlushViews 把内存里攒的阅读数批量落库（一次写，不抖）。
@@ -713,7 +790,7 @@ func scanUser(sc rowScanner) (*User, error) {
 
 func (s *Store) UpsertUser(email, name, role string) (*User, error) {
 	if _, err := s.db.Exec(`INSERT INTO users (email, name, role, created_at, last_seen_at) VALUES (?,?,?,?,?)
-		ON CONFLICT(email) DO UPDATE SET last_seen_at = excluded.last_seen_at`,
+		ON DUPLICATE KEY UPDATE last_seen_at = VALUES(last_seen_at)`,
 		email, name, role, nowISO(), nowISO()); err != nil {
 		return nil, err
 	}

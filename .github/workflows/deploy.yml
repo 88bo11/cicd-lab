@@ -16,10 +16,12 @@ jobs:
           git clone -q /home/fanshiyuan/code/cicd-lab src
           cd src && git checkout -q -f $GITHUB_SHA
 
-      - name: unit test and build blog
+      - name: unit test and build blog (MySQL + Redis)
         run: |
           cd src/blog
           export PATH=$PATH:/usr/local/go/bin
+          export BLOG_TEST_DSN="blog_cicd:$(cut -d= -f2 /home/fanshiyuan/.blog_cicd_secrets)@tcp(192.168.229.11:3306)/blog_test?charset=utf8mb4"
+          export BLOG_REDIS_ADDR="192.168.229.11:6379"
           go vet ./...
           go test ./...
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X main.version=${GITHUB_SHA::7}" -o $GITHUB_WORKSPACE/blog-bin .

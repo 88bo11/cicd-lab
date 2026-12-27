@@ -4,6 +4,7 @@
     tag: "v1"
     bin_src: "/home/fanshiyuan/code/cicd-lab/blog-bin"
     cfg_src: "/home/fanshiyuan/code/cicd-lab/blog-config.yaml"
+    env_src: "/home/fanshiyuan/code/cicd-lab-secrets/blog.env"
     app_root: "/opt/blog-cicd"
   tasks:
     - name: prepare directories
@@ -34,18 +35,25 @@
             dest: "{{ app_root }}/config.yaml"
             mode: '0644'
 
+        - name: deploy private env file with DSN
+          copy:
+            src: "{{ env_src }}"
+            dest: /etc/blog-cicd.env
+            mode: '0600'
+
         - name: write systemd unit
           copy:
             dest: /etc/systemd/system/blog-cicd.service
             mode: '0644'
             content: |
               [Unit]
-              Description=personal blog CI/CD instance
+              Description=personal blog MySQL+Redis CI/CD instance
               After=network.target
               [Service]
               WorkingDirectory={{ app_root }}
-              ExecStart={{ app_root }}/current/blog -config {{ app_root }}/config.yaml
+              EnvironmentFile=/etc/blog-cicd.env
               Environment=APP_VERSION={{ tag }}
+              ExecStart={{ app_root }}/current/blog -config {{ app_root }}/config.yaml
               Restart=always
               [Install]
               WantedBy=multi-user.target
@@ -70,7 +78,7 @@
           register: health_resp
           retries: 6
           delay: 2
-          until: health_resp.status == 200 and health_resp.content.strip() == tag
+          until: health_resp.status == 200 and health_resp.content.split()[0] == tag
 
       rescue:
         - name: prepare rollback symlink

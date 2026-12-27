@@ -78,6 +78,7 @@ type SMTPConfig struct {
 
 type DBConfig struct {
 	Path string `yaml:"path"`
+	DSN  string `yaml:"dsn"`
 }
 
 type UploadConfig struct {

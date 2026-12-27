@@ -1,18 +1,41 @@
 package main
 
 import (
+	"context"
 	"errors"
-	"path/filepath"
+	"os"
 	"strings"
 	"testing"
 )
 
+func cleanTables(st *Store) {
+	tables := []string{"reactions", "comments", "post_tags", "tags", "posts", "sessions", "login_codes", "projects", "activity", "users"}
+	_, _ = st.db.Exec("SET FOREIGN_KEY_CHECKS=0")
+	for _, tb := range tables {
+		if _, err := st.db.Exec("TRUNCATE TABLE " + tb); err != nil {
+			panic("truncate " + tb + ": " + err.Error())
+		}
+	}
+	_, _ = st.db.Exec("SET FOREIGN_KEY_CHECKS=1")
+	st.bumpCacheVersion()
+}
+
+func testDSN(t *testing.T) string {
+	t.Helper()
+	dsn := os.Getenv("BLOG_TEST_DSN")
+	if dsn == "" {
+		t.Skip("未设置 BLOG_TEST_DSN，跳过依赖 MySQL 测试库的用例")
+	}
+	return dsn
+}
+
 func testStore(t *testing.T) *Store {
 	t.Helper()
-	st, err := OpenDB(filepath.Join(t.TempDir(), "blog.db"))
+	st, err := OpenDB(testDSN(t))
 	if err != nil {
 		t.Fatalf("OpenDB: %v", err)
 	}
+	cleanTables(st)
 	t.Cleanup(func() { st.Close() })
 	return st
 }
@@ -58,16 +81,9 @@ func TestStorePostsTagsAndSearch(t *testing.T) {
 	if err != nil || len(posts) != 1 {
 		t.Errorf("标签筛选不对: %d err=%v", len(posts), err)
 	}
-	if st.fts {
-		posts, _, err = st.ListPosts(PostFilter{Query: "并发"})
-		if err != nil || len(posts) != 1 {
-			t.Errorf("FTS5 中文搜索不对: %d err=%v", len(posts), err)
-		}
-	} else {
-		posts, _, err = st.ListPosts(PostFilter{Query: "并发"})
-		if err != nil || len(posts) != 1 {
-			t.Errorf("LIKE 回退搜索不对: %d err=%v", len(posts), err)
-		}
+	posts, _, err = st.ListPosts(PostFilter{Query: "并发"})
+	if err != nil || len(posts) != 1 {
+		t.Errorf("中文子串搜索不对: %d err=%v", len(posts), err)
 	}
 
 	// 改草稿：前台列表应看不到，后台 AllPosts 能看到
@@ -205,5 +221,34 @@ func TestMigrationsIdempotent(t *testing.T) {
 	var n int
 	if err := st.db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&n); err != nil || n < 1 {
 		t.Errorf("迁移记录不对: %d %v", n, err)
+	}
+}
+
+func TestRedisListCacheAndInvalidation(t *testing.T) {
+	st := testStore(t)
+	if st.rdb == nil {
+		t.Fatal("预期 Redis 应可用")
+	}
+	in := testPostInput("cache-post-1", "缓存测试第一篇", "内容", "published")
+	if _, err := st.CreatePost(in); err != nil {
+		t.Fatal(err)
+	}
+	posts, total, err := st.ListPosts(PostFilter{})
+	if err != nil || total != 1 || len(posts) != 1 {
+		t.Fatalf("首次查询不符: total=%d err=%v", total, err)
+	}
+	keys, err := st.rdb.Keys(context.Background(), st.cacheNS+":list:*").Result()
+	if err != nil || len(keys) == 0 {
+		t.Fatalf("预期 Redis 中已生成缓存键: keys=%v err=%v", keys, err)
+	}
+	if _, total2, err := st.ListPosts(PostFilter{}); err != nil || total2 != 1 {
+		t.Fatalf("缓存查询不符: total=%d err=%v", total2, err)
+	}
+	in2 := testPostInput("cache-post-2", "缓存测试第二篇", "内容", "published")
+	if _, err := st.CreatePost(in2); err != nil {
+		t.Fatal(err)
+	}
+	if _, total3, err := st.ListPosts(PostFilter{}); err != nil || total3 != 2 {
+		t.Fatalf("缓存失效未生效，期望 total=2 实际 %d err=%v", total3, err)
 	}
 }
