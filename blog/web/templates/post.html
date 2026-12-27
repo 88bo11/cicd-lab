@@ -1,0 +1,89 @@
+{{define "content"}}
+<article class="post" data-slug="{{.Post.Slug}}">
+  <header class="post-header">
+    <div class="mono dim breadcrumb"><a href="/">~</a> / <a href="/blog">blog</a> / <span class="crumb-cur">{{.Post.Slug}}</span></div>
+    <h1 class="post-title">{{.Post.Title}}</h1>
+    {{if .Post.Summary}}<p class="post-summary">{{.Post.Summary}}</p>{{end}}
+    <div class="post-meta mono dim">
+      <time datetime="{{.Post.PublishedAt.Format "2006-01-02"}}">{{datefmt .Post.PublishedAt}}</time>
+      <span>·</span><span>{{.Post.ReadingMinutes}} min read</span>
+      <span>·</span><span>◌ <span id="views">{{.Post.Views}}</span> views</span>
+      {{if .Post.Pinned}}<span class="pin">↑ pinned</span>{{end}}
+    </div>
+  </header>
+
+  {{if .Post.Cover}}<img class="post-cover reveal" src="{{.Post.Cover}}" alt="" loading="eager">{{end}}
+
+  <div class="post-layout">
+    {{if .TOC}}
+    <aside class="toc mono" id="toc" aria-label="目录">
+      <div class="toc-title dim">┌─ 目录</div>
+      <ul>{{range .TOC}}<li class="lvl{{.Level}}"><a href="#{{.ID}}">{{.Title}}</a></li>{{end}}</ul>
+    </aside>
+    {{end}}
+    <div class="post-content prose" id="prose">{{safeHTML .Post.ContentHTML}}</div>
+  </div>
+
+  <div class="post-footer">
+    {{if .Post.Tags}}
+    <div class="chips">{{range .Post.Tags}}<a class="chip mono" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}</div>{{end}}
+
+    <div class="reactions mono" data-post="{{.Post.ID}}" id="reactions">
+      <span class="dim">这篇对你有用吗？</span>
+      {{range .Reactions}}
+      <button class="react{{if index $.Mine .Emoji}} on{{end}}" data-emoji="{{.Emoji}}" type="button"><span class="emoji">{{.Emoji}}</span> <span class="rc">{{if .Count}}{{.Count}}{{end}}</span></button>
+      {{end}}
+    </div>
+
+    <nav class="post-nav mono">
+      {{if .PrevS}}<a class="pn prev" href="/blog/{{.PrevS}}"><span class="dim">← 上一篇</span><b>{{.PrevT}}</b></a>{{end}}
+      {{if .NextS}}<a class="pn next" href="/blog/{{.NextS}}"><span class="dim">下一篇 →</span><b>{{.NextT}}</b></a>{{end}}
+    </nav>
+
+    {{if .Related}}
+    <section class="related">
+      {{template "section_title" "see also"}}
+      <ul class="related-list mono">{{range .Related}}<li><a href="/blog/{{.Slug}}">▸ {{.Title}}</a><span class="dim">{{datefmt .PublishedAt}}</span></li>{{end}}</ul>
+    </section>
+    {{end}}
+
+    <section class="comments" id="comments">
+      {{template "section_title" (printf "comments · %d" .Count)}}
+      {{if .User}}
+        {{template "comment_form" (dict "Action" (printf "/blog/%s/comments" .Post.Slug) "CSRF" .CSRF "Title" "写评论" "User" .User "Placeholder" "说点什么…（支持 @ 前缀回复）" "Rows" 5)}}
+      {{else}}
+        <div class="login-hint terminal mono"><span class="dim"># 想评论？</span> <a class="btn" href="/login?next=/blog/{{.Post.Slug}}">[ 邮箱登录 ]</a></div>
+      {{end}}
+
+      <div class="comment-list">
+        {{range .Comments}}
+        <div class="comment reveal" id="c{{.ID}}">
+          <img class="avatar" src="/avatar/{{avatarSeed .User.Email}}" width="36" height="36" alt="">
+          <div class="c-body">
+            <div class="c-head mono"><b>{{.User.Name}}</b>{{if eq .User.Role "owner"}}<span class="owner-badge">★ 站长</span>{{end}}<span class="dim">{{relfmt .CreatedAt}}</span></div>
+            <p class="c-content">{{.Content}}</p>
+            {{if $.User}}<button class="reply mono dim" type="button" data-id="{{.ID}}" data-name="{{.User.Name}}">↳ 回复</button>{{end}}
+            {{if .Replies}}
+            <div class="replies">
+              {{range .Replies}}
+              <div class="comment reply-item" id="c{{.ID}}">
+                <img class="avatar sm" src="/avatar/{{avatarSeed .User.Email}}" width="28" height="28" alt="">
+                <div class="c-body">
+                  <div class="c-head mono"><b>{{.User.Name}}</b>{{if eq .User.Role "owner"}}<span class="owner-badge">★ 站长</span>{{end}}<span class="dim">{{relfmt .CreatedAt}}</span></div>
+                  <p class="c-content">{{.Content}}</p>
+                  {{if $.User}}<button class="reply mono dim" type="button" data-id="{{.ParentID}}" data-name="{{.User.Name}}">↳ 回复</button>{{end}}
+                </div>
+              </div>
+              {{end}}
+            </div>
+            {{end}}
+          </div>
+        </div>
+        {{else}}
+        <p class="dim mono empty-comment">还没有评论，坐个沙发？</p>
+        {{end}}
+      </div>
+    </section>
+  </div>
+</article>
+{{end}}

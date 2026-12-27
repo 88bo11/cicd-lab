@@ -1,0 +1,55 @@
+{{define "content"}}
+<form method="post" action="{{if .Post.ID}}/admin/posts/{{.Post.ID}}{{else}}/admin/posts/new{{end}}" id="editor-form" class="editor">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  <div class="editor-head">
+    <div class="editor-head-l mono dim">
+      {{if .Post.ID}}editing #{{.Post.ID}} · /blog/{{.Post.Slug}}{{else}}new post{{end}}
+      {{if .SavedAt}}<span class="ok">· 已保存 {{.SavedAt}}</span>{{end}}
+    </div>
+    <div class="editor-head-r">
+      {{if .Post.ID}}{{if .Published}}<a class="btn-ghost mono" href="/blog/{{.Post.Slug}}" target="_blank">查看 ↗</a> · {{end}}
+      <button class="btn-ghost mono danger" type="submit" name="action" value="delete" formaction="/admin/posts/{{.Post.ID}}/delete" formnovalidate data-confirm="删除这篇文章？不可恢复。">删除</button> · {{end}}
+      <label class="mono small"><input type="checkbox" name="pinned" value="1" {{if .Post.Pinned}}checked{{end}}> 置顶</label>
+      <select name="status" id="status" class="mono">
+        <option value="draft" {{if not .Published}}selected{{end}}>草稿</option>
+        <option value="published" {{if .Published}}selected{{end}}>发布</option>
+      </select>
+      <button class="btn mono" type="submit" name="action" value="continue">保存并继续</button>
+      <button class="btn mono primary" type="submit">保存 →</button>
+    </div>
+  </div>
+
+  <div class="editor-body">
+    <div class="editor-main">
+      <input class="title-input" name="title" id="title" placeholder="文章标题" value="{{.Post.Title}}" required maxlength="120">
+      <div class="meta-grid">
+        <label class="mono dim">slug <input class="mono" name="slug" id="slug" value="{{.Post.Slug}}" placeholder="自动生成" pattern="[a-z0-9-]*"></label>
+        <label class="mono dim">tags <input name="tags" id="tags" value="{{.TagLine}}" placeholder="Go, 并发, 用逗号分隔"></label>
+      </div>
+      <textarea class="summary-input" name="summary" id="summary" placeholder="摘要（留空自动取正文前 160 字）">{{.Post.Summary}}</textarea>
+
+      <div class="toolbar mono" id="toolbar">
+        <button type="button" data-wrap="**" title="粗体"><b>B</b></button>
+        <button type="button" data-wrap="_" title="斜体"><i>I</i></button>
+        <button type="button" data-wrap="~~" title="删除线"><s>S</s></button>
+        <button type="button" data-line="## " title="二级标题">H2</button>
+        <button type="button" data-line="### " title="三级标题">H3</button>
+        <button type="button" data-line="> " title="引用">❝</button>
+        <button type="button" data-line="- " title="列表">• 列表</button>
+        <button type="button" data-line="1. " title="有序列表">1. 列表</button>
+        <button type="button" data-wrap="`" title="行内代码">&lt;/&gt;</button>
+        <button type="button" data-block="```go\n\n```" title="代码块">{ }</button>
+        <button type="button" data-wrap="[]" data-suffix="(url)" title="链接">🔗</button>
+        <button type="button" id="upload-btn" title="上传图片（也可直接粘贴/拖入）">🖼 图</button>
+        <input type="file" id="upload-input" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+        <span class="dim small" id="word-count">{{if .Post.Content}}{{len .Post.Content}} 字符{{end}}</span>
+      </div>
+      <textarea class="content-input mono" name="content" id="content" placeholder="用 Markdown 写正文…&#10;&#10;## 小标题&#10;&#10;```go&#10;fmt.Println(hello)&#10;```&#10;&#10;粘贴图片自动上传" spellcheck="false">{{.Post.Content}}</textarea>
+    </div>
+    <div class="editor-side">
+      <div class="pane-tabs mono"><span class="on">预览</span><span class="dim" id="preview-meta">{{if .Post.ReadingMinutes}}{{.Post.ReadingMinutes}} min{{end}}</span></div>
+      <div class="preview prose" id="preview">{{safeHTML .Post.ContentHTML}}</div>
+    </div>
+  </div>
+</form>
+{{end}}

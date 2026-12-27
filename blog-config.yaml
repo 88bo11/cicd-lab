@@ -1,0 +1,40 @@
+site:
+  title: "cicd-blog"
+  subtitle: "CI/CD 自动交付验证环境"
+  description: "由 GitHub Actions + Ansible 自动发布的个人博客"
+  base_url: "http://localhost:18081"
+  author: "fanshiyuan"
+  language: "zh-CN"
+  posts_per_page: 8
+
+owner:
+  name: "fanshiyuan"
+  banner: "CI-CD LAB"
+  bio: "GitHub Actions + Ansible 自动发布"
+
+server:
+  addr: ":18081"
+  production: false
+  trust_proxy: false
+  uploads_dir: "data/uploads"
+
+auth:
+  owner_email: "fanshiyuan2022@qq.com"
+  secret: ""
+  code_ttl: "10m"
+  session_ttl: "720h"
+
+smtp:
+  host: ""
+  port: 465
+  user: ""
+  pass: ""
+  from: ""
+  ssl: true
+  dev: true
+
+database:
+  path: "data/blog.db"
+
+upload:
+  max_size_mb: 5

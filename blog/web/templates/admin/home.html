@@ -1,0 +1,26 @@
+{{define "content"}}
+<div class="admin">
+  {{template "admin_side" .}}
+  <section class="admin-main">
+    <h1 class="page-title">总览</h1>
+    <div class="kpi-row mono">
+      <div class="kpi"><b>{{.Stats.Posts}}</b><span>已发布</span></div>
+      <div class="kpi"><b>{{.Stats.Drafts}}</b><span>草稿</span></div>
+      <div class="kpi"><b>{{.Stats.Comments}}</b><span>评论+留言</span></div>
+      <div class="kpi"><b>{{.Stats.Users}}</b><span>登录用户</span></div>
+      <div class="kpi"><b>{{.Stats.Views}}</b><span>总阅读</span></div>
+      <div class="kpi"><b>{{.Stats.Tags}}</b><span>标签</span></div>
+    </div>
+    <div class="admin-cols">
+      <div>
+        <h2 class="mono dim">最近文章</h2>
+        <ul class="list mono">{{range .Posts}}<li><a href="/admin/posts/{{.ID}}">✎ {{.Title}}</a><span class="dim">{{if eq .Status "draft"}}草稿{{else}}{{datefmt .UpdatedAt}}{{end}}</span></li>{{end}}</ul>
+      </div>
+      <div>
+        <h2 class="mono dim">最近评论 / 留言</h2>
+        <ul class="list mono">{{range .Recent}}<li><a href="/admin/comments"><b>{{.User.Name}}</b> · {{.Content}}</a><span class="dim">{{relfmt .CreatedAt}}</span></li>{{else}}<li class="dim">还没有</li>{{end}}</ul>
+      </div>
+    </div>
+  </section>
+</div>
+{{end}}

@@ -1,0 +1,63 @@
+{{define "content"}}
+<section class="hero">
+  <canvas id="embers" class="embers" aria-hidden="true"></canvas>
+  <div class="hero-text">
+    <div class="mono dim prompt-line reveal">$ whoami<span class="blink">▍</span></div>
+    <pre class="banner reveal" role="img" data-banner aria-label="{{.Site.Owner.Banner}}">{{range $i, $line := splitLines .Banner}}<span class="bline">{{$line}}</span>
+{{end}}</pre>
+    <h1 class="hero-name reveal">{{.Site.Owner.Name}}</h1>
+    <p class="hero-bio reveal">{{.Site.Owner.Bio}}</p>
+    <p class="hero-now mono reveal"><span class="dim">now ▸</span> {{.Site.Owner.Now}}</p>
+    <div class="chips reveal">{{range .Site.Owner.Skills}}<span class="chip mono">{{.}}</span>{{end}}</div>
+    <div class="hero-links mono reveal">
+      {{range .Site.Owner.Links}}<a href="{{.URL}}" target="_blank" rel="noopener" data-scramble>{{icon "link"}} {{.Label}}</a>{{end}}
+      {{if .Site.Owner.Location}}<span class="dim">{{.Site.Owner.Location}}</span>{{end}}
+    </div>
+  </div>
+  <div class="hero-art reveal">
+      <div class="terminal float">
+        <div class="t-head mono"><span class="dots"><i></i><i></i><i></i></span><span class="dim">~/warm.bat</span></div>
+        <pre class="ascii big">{{.ASCII}}</pre>
+        <div class="t-body mono dim small">To be continued...<br>^_^<span class="blink">▍</span></div>
+      </div>
+  </div>
+</section>
+
+<section class="stats-row mono reveal" aria-label="站点统计">
+  <div class="stat"><b>{{.Stats.Posts}}</b><span>posts</span></div>
+  <div class="stat"><b>{{.Stats.Tags}}</b><span>tags</span></div>
+  <div class="stat"><b>{{.Stats.Comments}}</b><span>comments</span></div>
+  <div class="stat"><b>{{.Stats.Views}}</b><span>views</span></div>
+</section>
+
+<section class="section">
+  {{template "section_title" "latest posts"}}
+  <div class="grid">
+    {{range $i, $p := .Posts}}{{template "post_card" (dict "p" $p "i" $i)}}{{else}}
+    <p class="dim mono">还没有文章。站长登录后去 /admin 写一篇吧。</p>
+    {{end}}
+  </div>
+  <a class="more mono reveal" href="/blog">ls -la ~/blog →</a>
+</section>
+
+<section class="section">
+  {{template "section_title" "projects"}}
+  <div class="grid projects-grid">
+    {{range .Projects}}
+    <a class="card project-card reveal" {{if .URL}}href="{{.URL}}" target="_blank" rel="noopener"{{else}}href="/projects"{{end}}>
+      <div class="card-top mono dim"><span class="folder">▸</span><span class="num">{{.Year}}</span></div>
+      <h3 class="card-title">{{.Name}}</h3>
+      <p class="card-summary">{{.Description}}</p>
+      <div class="mono dim small tech">{{.Tech}}</div>
+    </a>
+    {{end}}
+  </div>
+</section>
+
+{{if .Tags}}
+<section class="section">
+  {{template "section_title" "tags"}}
+  <div class="tag-cloud reveal">{{range .Tags}}<a class="chip mono" href="/tag/{{.Slug}}">#{{.Name}} <span class="dim">{{.Count}}</span></a>{{end}}</div>
+</section>
+{{end}}
+{{end}}

@@ -1,0 +1,35 @@
+{{define "content"}}
+<header class="page-header">
+  <div class="mono dim prompt-line">$ ls ~/blog{{if .TagName}} --tag="{{.TagName}}"{{end}}{{if .Query}} | grep "{{.Query}}"{{end}}<span class="blink">▍</span></div>
+  <h1 class="page-title">{{if .TagName}}#{{.TagName}}{{else if .Query}}「{{.Query}}」的搜索结果{{else}}博客{{end}}</h1>
+  <p class="dim mono">{{.Pager.Total}} 篇</p>
+</header>
+
+<form class="searchbar terminal" method="get" action="/blog" role="search">
+  <span class="mono dim">grep -r</span>
+  <input type="search" name="q" value="{{.Query}}" placeholder="搜文章：Go 并发、SQLite…" autocomplete="off">
+  {{if .Tag}}<input type="hidden" name="tag" value="{{.Tag}}">{{end}}
+  <button class="mono" type="submit">↵</button>
+</form>
+
+{{if .Tags}}
+<div class="tag-cloud reveal">
+  <a class="chip mono{{if not .Tag}} chip-on{{end}}" href="/blog">#all</a>
+  {{range .Tags}}<a class="chip mono{{if eq .Slug $.Tag}} chip-on{{end}}" href="/tag/{{.Slug}}">#{{.Name}} <span class="dim">{{.Count}}</span></a>{{end}}
+</div>
+{{end}}
+
+<div class="grid">
+  {{range $i, $p := .Posts}}{{template "post_card" (dict "p" $p "i" $i)}}{{else}}
+  <div class="empty terminal reveal">
+    <pre class="ascii">  ( 。-。 )
+  ( ๑  )
+  |  |  |
+  /  /  \\\\
+  No match found.</pre>
+    <p class="mono dim">grep: 没有匹配的文章</p>
+  </div>
+  {{end}}
+</div>
+{{template "pager" .Pager}}
+{{end}}

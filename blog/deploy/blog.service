@@ -1,0 +1,37 @@
+# 不用 Docker 的部署方式：把编译好的二进制 + config.yaml 扔到服务器，用 systemd 守护。
+#
+# 安装：
+#   sudo useradd -r -s /usr/sbin/nologin blog
+#   sudo mkdir -p /opt/blog && sudo cp blog config.yaml /opt/blog/ && sudo mkdir -p /opt/blog/data/uploads
+#   sudo chown -R blog:blog /opt/blog
+#   sudo cp blog.service /etc/systemd/system/blog.service
+#   sudo systemctl edit blog            # 加上环境变量（见 DEPLOY.md）
+#   sudo systemctl enable --now blog && sudo journalctl -u blog -f
+
+[Unit]
+Description=Personal blog (Go + SQLite)
+After=network.target
+
+[Service]
+Type=simple
+User=blog
+Group=blog
+WorkingDirectory=/opt/blog
+ExecStart=/opt/blog/blog -config /opt/blog/config.yaml
+Restart=always
+RestartSec=3
+
+# 2 核 2G：给 Go 一点上限，别和别的进程抢内存
+Environment=GOMEMLIMIT=300MiB
+Environment=GOMAXPROCS=2
+Environment=TZ=Asia/Shanghai
+
+# 加固：进程只能写 data/ 目录
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/blog/data
+
+[Install]
+WantedBy=multi-user.target

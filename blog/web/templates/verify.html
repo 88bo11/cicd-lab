@@ -1,0 +1,30 @@
+{{define "content"}}
+<div class="auth-wrap">
+  <div class="terminal auth-card reveal">
+    <div class="t-head mono"><span class="dots"><i></i><i></i><i></i></span><span class="dim">ssh guest@{{.Site.Site.Title}}</span></div>
+    <div class="auth-body">
+      <pre class="ascii small dim">   _  ___   ___   ___  __ _  | |
+  | |/ _ \ / __| / __|/ _` | | |
+  | | (_) |\__ \| (__| (_| | |_|
+ _/ |\___/ |___/ \___|\__,_| (_)
+|__/  auth...</pre>
+      <h1 class="auth-title">输入验证码</h1>
+      <p class="dim auth-desc">6 位数字已发到 <b class="mono">{{.Email}}</b>，没收到翻一下垃圾箱。</p>
+      {{if .DevCode}}
+      <div class="devcode mono">[ 开发模式 ] 验证码：<b>{{.DevCode}}</b>（也打在服务器日志里）</div>
+      {{end}}
+      <form method="post" action="/verify" class="auth-form">
+        <input type="hidden" name="email" value="{{.Email}}">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <label class="mono dim" for="code">$ cat /tmp/code</label>
+        <input id="code" name="code" class="code-input mono" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="••••••" autofocus>
+        <button class="btn mono big" type="submit">登录 →</button>
+      </form>
+      <div class="auth-links mono dim small">
+        <a href="/login?email={{.Email}}&next={{.Next}}">← 换个邮箱</a> · 收不到？
+        <form method="post" action="/login" class="inline-form"><input type="hidden" name="email" value="{{.Email}}"><input type="hidden" name="next" value="{{.Next}}"><button class="linklike mono" type="submit">重新发送</button></form>
+      </div>
+    </div>
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,19 @@
+{{define "content"}}
+<header class="page-header">
+  <div class="mono dim prompt-line">$ ls ~/projects<span class="blink">▍</span></div>
+  <h1 class="page-title">项目</h1>
+  <p class="page-desc dim">做过的东西。有些在跑，有些在长，有些已经归档。</p>
+</header>
+<div class="grid projects-grid">
+  {{range $i, $p := .Projects}}
+  <a class="card project-card reveal" {{if $p.URL}}href="{{$p.URL}}" target="_blank" rel="noopener"{{end}}>
+    <div class="card-top mono dim"><span class="folder">▸</span><span class="num">{{printf "%03d" $p.ID}}</span><span>{{$p.Year}}</span>{{if $p.Featured}}<span class="pin">★ featured</span>{{end}}</div>
+    <h3 class="card-title">{{$p.Name}}{{if $p.URL}} <span class="ext">↗</span>{{end}}</h3>
+    <p class="card-summary">{{$p.Description}}</p>
+    <div class="card-bottom"><div class="mono dim small tech">{{$p.Tech}}</div></div>
+  </a>
+  {{else}}
+  <p class="dim mono">还没有项目，站长去 /admin/projects 加几个。</p>
+  {{end}}
+</div>
+{{end}}

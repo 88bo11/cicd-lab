@@ -1,0 +1,42 @@
+# 一键起：博客 + Caddy（自动 HTTPS）。用法：
+#   cp config.example.yaml config.yaml   # 填好 base_url / owner_email / smtp
+#   docker compose up -d
+# 第一次启动前先 export BLOG_SECRET=$(openssl rand -hex 32) BLOG_SMTP_PASS=xxx
+services:
+  blog:
+    build: .
+    container_name: blog
+    restart: unless-stopped
+    environment:
+      BLOG_SECRET: ${BLOG_SECRET:?run: export BLOG_SECRET=$(openssl rand -hex 32)}
+      BLOG_SMTP_PASS: ${BLOG_SMTP_PASS:-}
+    volumes:
+      - ./config.yaml:/app/config.yaml:ro
+      - blog-data:/app/data
+    expose:
+      - "8080"
+    # 2 核 2G 的机器：限一下，别让博客把 MySQL 都挤死（其实也跑不了别的）
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 400M
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: blog-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - blog
+
+volumes:
+  blog-data:
+  caddy-data:
+  caddy-config:

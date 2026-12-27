@@ -1,0 +1,27 @@
+{{define "content"}}
+<div class="auth-wrap">
+  <div class="terminal auth-card reveal">
+    <div class="t-head mono"><span class="dots"><i></i><i></i><i></i></span><span class="dim">ssh guest@{{.Site.Site.Title}}</span></div>
+    <div class="auth-body">
+      <pre class="ascii small dim">   _                         _
+  (_) ___   ___   ___  __ _  | |
+  | |/ _ \ / __| / __|/ _` | | |
+  | | (_) |\__ \| (__| (_| | |_|
+ _/ |\___/ |___/ \___|\__,_| (_)
+|__/</pre>
+      <h1 class="auth-title">邮箱登录</h1>
+      <p class="dim auth-desc">没有密码。输入邮箱，收验证码，登录。第一次登录自动建号。</p>
+      <form method="post" action="/login" class="auth-form">
+        <input type="hidden" name="next" value="{{.Next}}">
+        <label class="mono dim" for="email">$ mail -s "login code"</label>
+        <div class="input-line">
+          <span class="mono dim">→</span>
+          <input id="email" name="email" type="email" required placeholder="you@example.com" value="{{.Email}}" autocomplete="email" autofocus>
+        </div>
+        <button class="btn mono big" type="submit">发送验证码 →</button>
+      </form>
+      <p class="mono dim small auth-note">验证码 {{.Site.Auth.CodeTTL}} 内有效 · 不会把你的邮箱给任何人</p>
+    </div>
+  </div>
+</div>
+{{end}}

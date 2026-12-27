@@ -1,0 +1,33 @@
+{{define "content"}}
+<header class="page-header">
+  <div class="mono dim prompt-line">$ wall ~/guestbook<span class="blink">▍</span></div>
+  <h1 class="page-title">留言墙</h1>
+  <p class="page-desc dim">路过就留句话。吐槽、提问、打招呼都行，一条一条贴在墙上。</p>
+</header>
+
+{{if .User}}
+  {{template "comment_form" (dict "Action" "/guestbook" "CSRF" .CSRF "Title" "写留言" "User" .User "Placeholder" "今天想说…" "Rows" 3)}}
+{{else}}
+  <div class="login-hint terminal mono reveal"><span class="dim"># 想留言？</span> 邮箱验证码登录即可，不用注册密码 <a class="btn" href="/login?next=/guestbook">[ 邮箱登录 ]</a></div>
+{{end}}
+
+<div class="wall">
+  {{range .Messages}}
+  <div class="wall-card terminal reveal">
+    <div class="wall-head">
+      <img class="avatar" src="/avatar/{{avatarSeed .User.Email}}" width="40" height="40" alt="">
+      <div><b class="mono">{{.User.Name}}</b>{{if eq .User.Role "owner"}}<span class="owner-badge">★ 站长</span>{{end}}<div class="mono dim small">{{relfmt .CreatedAt}}</div></div>
+    </div>
+    <p class="wall-body">{{.Content}}</p>
+    <div class="t-foot mono dim small">— no. {{printf "%04d" .ID}}</div>
+  </div>
+  {{else}}
+  <div class="empty terminal reveal">
+    <pre class="ascii">  .________________.
+  |  墙上还空着     |
+  |  来写第一句吧   |
+  |_________________|</pre>
+  </div>
+  {{end}}
+</div>
+{{end}}

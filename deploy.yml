@@ -2,80 +2,97 @@
   serial: 1
   vars:
     tag: "v1"
-    mode: "normal"
-    prev_tag: "previous"
-    bin_src: "/home/fanshiyuan/code/cicd-lab/demo/app"
+    bin_src: "/home/fanshiyuan/code/cicd-lab/blog-bin"
+    cfg_src: "/home/fanshiyuan/code/cicd-lab/blog-config.yaml"
+    app_root: "/opt/blog-cicd"
   tasks:
-    - name: prepare dir
+    - name: prepare directories
       file:
-        path: /opt/cicd-demo
+        path: "{{ item }}"
         state: directory
         mode: '0755'
+      loop:
+        - "{{ app_root }}/releases/{{ tag }}"
+        - "{{ app_root }}/data"
+
+    - name: get current release target
+      command: "readlink -f {{ app_root }}/current"
+      register: prev_release
+      failed_when: false
+      changed_when: false
 
     - block:
-        - name: backup unit file
-          shell: "cp -f /etc/systemd/system/cicd-demo.service /etc/systemd/system/cicd-demo.service.bak || true"
+        - name: upload binary to release dir
+          copy:
+            src: "{{ bin_src }}"
+            dest: "{{ app_root }}/releases/{{ tag }}/blog"
+            mode: '0755'
+
+        - name: deploy config file
+          copy:
+            src: "{{ cfg_src }}"
+            dest: "{{ app_root }}/config.yaml"
+            mode: '0644'
 
         - name: write systemd unit
           copy:
-            dest: /etc/systemd/system/cicd-demo.service
+            dest: /etc/systemd/system/blog-cicd.service
             mode: '0644'
             content: |
               [Unit]
-              Description=cicd-lab demo service
+              Description=personal blog CI/CD instance
               After=network.target
               [Service]
-              ExecStart=/opt/cicd-demo/app
-              Environment=APP_VER={{ tag }} APP_MODE={{ mode }}
+              WorkingDirectory={{ app_root }}
+              ExecStart={{ app_root }}/current/blog -config {{ app_root }}/config.yaml
+              Environment=APP_VERSION={{ tag }}
               Restart=always
               [Install]
               WantedBy=multi-user.target
 
-        - name: backup current binary
-          shell: "cp -f /opt/cicd-demo/app /opt/cicd-demo/app.bak || true"
+        - name: prepare new symlink
+          command: "ln -sfn {{ app_root }}/releases/{{ tag }} {{ app_root }}/current.next"
 
-        - name: upload new binary to temp name
-          copy:
-            src: "{{ bin_src }}"
-            dest: /opt/cicd-demo/app.new
-            mode: '0755'
+        - name: switch current symlink atomically
+          command: "mv -Tf {{ app_root }}/current.next {{ app_root }}/current"
 
-        - name: atomic replace
-          command: "mv -f /opt/cicd-demo/app.new /opt/cicd-demo/app"
-
-        - name: restart service
+        - name: restart blog service
           systemd:
-            name: cicd-demo
+            name: blog-cicd
             daemon_reload: yes
             enabled: yes
             state: restarted
 
-        - name: health check
+        - name: health and version check
           uri:
-            url: "http://127.0.0.1:18080/version"
+            url: "http://127.0.0.1:18081/healthz"
             return_content: yes
-          retries: 5
+          register: health_resp
+          retries: 6
           delay: 2
+          until: health_resp.status == 200 and health_resp.content.strip() == tag
 
       rescue:
-        - name: restore previous unit file
-          shell: "cp -f /etc/systemd/system/cicd-demo.service.bak /etc/systemd/system/cicd-demo.service || true"
+        - name: prepare rollback symlink
+          command: "ln -sfn {{ prev_release.stdout }} {{ app_root }}/current.rollback"
+          when: prev_release.stdout is defined and prev_release.stdout | length > 0
 
-        - name: restore backup binary
-          shell: "test ! -f /opt/cicd-demo/app.bak || (cp -f /opt/cicd-demo/app.bak /opt/cicd-demo/app && chmod 755 /opt/cicd-demo/app)"
+        - name: activate rollback symlink
+          command: "mv -Tf {{ app_root }}/current.rollback {{ app_root }}/current"
+          when: prev_release.stdout is defined and prev_release.stdout | length > 0
 
-        - name: restart prev
+        - name: restart previous blog
           systemd:
-            name: cicd-demo
+            name: blog-cicd
             daemon_reload: yes
             state: restarted
 
-        - name: verify rollback
+        - name: verify rollback service alive
           uri:
-            url: "http://127.0.0.1:18080/version"
-          retries: 5
+            url: "http://127.0.0.1:18081/healthz"
+          retries: 6
           delay: 2
 
-        - name: report rollback
+        - name: report rollback and block pipeline
           fail:
-            msg: "deploy failed, rolled back to {{ prev_tag }}"
+            msg: "deploy {{ tag }} failed on this node; rolled back to {{ prev_release.stdout | basename }}"

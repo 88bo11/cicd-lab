@@ -1,0 +1,16 @@
+# 把 your.domain.com 改成你的域名。Caddy 会自动申请/续期 Let's Encrypt 证书。
+# 前提：域名 A 记录已指向服务器，且 80/443 端口安全组已放行。
+
+your.domain.com {
+	encode zstd gzip
+	reverse_proxy blog:8080
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	log {
+		output stdout
+	}
+}
+
+# 数据库 / 配置不能被外部访问；Caddy 只转发到 Go，Go 本身只监听容器内 8080

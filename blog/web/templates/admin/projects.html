@@ -1,0 +1,39 @@
+{{define "content"}}
+<div class="admin">
+  {{template "admin_side" .}}
+  <section class="admin-main">
+    <h1 class="page-title">项目</h1>
+    <table class="table mono">
+      <thead><tr><th>排序</th><th>名称</th><th>说明</th><th>链接</th><th>技术</th><th>年份</th><th>精选</th><th></th></tr></thead>
+      <tbody>
+      {{range .Projects}}
+      <tr>
+        <td><input name="sort" value="{{.Sort}}" class="s" form="p{{.ID}}"></td>
+        <td><input name="name" value="{{.Name}}" required form="p{{.ID}}"></td>
+        <td><input name="description" value="{{.Description}}" form="p{{.ID}}"></td>
+        <td><input name="url" value="{{.URL}}" placeholder="https://" form="p{{.ID}}"></td>
+        <td><input name="tech" value="{{.Tech}}" form="p{{.ID}}"></td>
+        <td><input name="year" value="{{.Year}}" class="s" form="p{{.ID}}"></td>
+        <td><input type="checkbox" name="featured" value="1" {{if .Featured}}checked{{end}} form="p{{.ID}}"></td>
+        <td class="row-actions"><button class="linklike" type="submit" form="p{{.ID}}">存</button>
+          <button class="linklike danger" type="submit" form="p{{.ID}}" formaction="/admin/projects/{{.ID}}/delete" formnovalidate data-confirm="删除项目「{{.Name}}」？">删</button></td>
+      </tr>
+      {{end}}
+      <tr>
+        <td><input name="sort" value="99" class="s" form="pnew"></td>
+        <td><input name="name" placeholder="新项目" required form="pnew"></td>
+        <td><input name="description" placeholder="一句话说明" form="pnew"></td>
+        <td><input name="url" placeholder="https://" form="pnew"></td>
+        <td><input name="tech" placeholder="Go · Gin" form="pnew"></td>
+        <td><input name="year" placeholder="2026" class="s" form="pnew"></td>
+        <td><input type="checkbox" name="featured" value="1" form="pnew"></td>
+        <td><button class="linklike" type="submit" form="pnew">+ 加</button></td>
+      </tr>
+      </tbody>
+    </table>
+    {{range .Projects}}<form method="post" action="/admin/projects" id="p{{.ID}}" class="hidden-form"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"></form>{{end}}
+    <form method="post" action="/admin/projects" id="pnew" class="hidden-form"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="0"></form>
+    <p class="mono dim small">改完点「存」；排序数字越小越靠前。</p>
+  </section>
+</div>
+{{end}}

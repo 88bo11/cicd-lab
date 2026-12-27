@@ -1,0 +1,19 @@
+{{define "content"}}
+<div class="auth-wrap">
+  <div class="terminal auth-card reveal">
+    <div class="t-head mono"><span class="dots"><i></i><i></i><i></i></span><span class="dim">bash: error</span></div>
+    <div class="auth-body err-body">
+      <pre class="ascii err-code">{{if eq .Status 404}}  _  _  ___  _  _  ___  _  _
+ | \| ||   || \| ||   || \| |
+ | .` || |) | .` || |) | .` |
+ |_|\_||___/|_|\_||___/|_|\_|{{else}}  _  _   _   ___  _  _
+ | \| | /_\ |   \|   || \| |
+ | .` |/ _ \| |) | |) | .` |
+ |_|\_/_/ \_|___/|___/|_|\_|{{end}}</pre>
+      <h1 class="auth-title mono">{{.Status}}</h1>
+      <p class="dim">{{.Message}}</p>
+      <p class="mono dim small">$ <a href="/">cd ~</a> · <a href="/blog">cd ~/blog</a></p>
+    </div>
+  </div>
+</div>
+{{end}}

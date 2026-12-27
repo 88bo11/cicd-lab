@@ -1,0 +1,14 @@
+# 本地运行产物
+/data/
+/config.yaml
+*.exe
+_blog_linux_*
+v3.log
+_*.html
+_*.txt
+
+# 编辑器/系统
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

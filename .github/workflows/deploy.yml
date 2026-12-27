@@ -1,4 +1,4 @@
-name: cicd-demo
+name: blog-cicd
 on:
   push:
     branches: [main]
@@ -8,21 +8,26 @@ jobs:
     runs-on: self-hosted
     env:
       ANSIBLE_CONFIG: /home/fanshiyuan/code/cicd-lab/ansible.cfg
+      GOPROXY: https://goproxy.cn,direct
     steps:
       - name: sync code locally
         run: |
           rm -rf src
           git clone -q /home/fanshiyuan/code/cicd-lab src
           cd src && git checkout -q -f $GITHUB_SHA
-      - name: test and build
+
+      - name: unit test and build blog
         run: |
-          cd src/demo
+          cd src/blog
           export PATH=$PATH:/usr/local/go/bin
-          go vet main.go
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o $GITHUB_WORKSPACE/app-bin main.go
-      - name: canary deploy to node1
+          go vet ./...
+          go test ./...
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -ldflags "-X main.version=${GITHUB_SHA::7}" -o $GITHUB_WORKSPACE/blog-bin .
+
+      - name: canary deploy blog to node1
         run: |
-          ansible-playbook -i /home/fanshiyuan/code/cicd-lab/inventory.ini $GITHUB_WORKSPACE/src/deploy.yml --limit node1 -e bin_src=$GITHUB_WORKSPACE/app-bin -e tag=${GITHUB_SHA::7}
-      - name: rollout to all nodes
+          ansible-playbook -i /home/fanshiyuan/code/cicd-lab/inventory.ini $GITHUB_WORKSPACE/src/deploy.yml --limit node1 -e bin_src=$GITHUB_WORKSPACE/blog-bin -e cfg_src=$GITHUB_WORKSPACE/src/blog-config.yaml -e tag=${GITHUB_SHA::7}
+
+      - name: rollout blog to all nodes
         run: |
-          ansible-playbook -i /home/fanshiyuan/code/cicd-lab/inventory.ini $GITHUB_WORKSPACE/src/deploy.yml -e bin_src=$GITHUB_WORKSPACE/app-bin -e tag=${GITHUB_SHA::7}
+          ansible-playbook -i /home/fanshiyuan/code/cicd-lab/inventory.ini $GITHUB_WORKSPACE/src/deploy.yml -e bin_src=$GITHUB_WORKSPACE/blog-bin -e cfg_src=$GITHUB_WORKSPACE/src/blog-config.yaml -e tag=${GITHUB_SHA::7}
