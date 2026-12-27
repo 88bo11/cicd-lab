@@ -1,0 +1,15 @@
+[Unit]
+Description=blog-lb independent Nginx instance
+After=network.target
+
+[Service]
+Type=forking
+PIDFile=/run/blog-lb/nginx.pid
+ExecStartPre=/usr/sbin/nginx -t -c /etc/nginx/blog-lb/nginx.conf -p /etc/nginx/blog-lb
+ExecStart=/usr/sbin/nginx -c /etc/nginx/blog-lb/nginx.conf -p /etc/nginx/blog-lb
+ExecReload=/usr/sbin/nginx -s reload -c /etc/nginx/blog-lb/nginx.conf -p /etc/nginx/blog-lb
+ExecStop=/usr/sbin/nginx -s quit -c /etc/nginx/blog-lb/nginx.conf -p /etc/nginx/blog-lb
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
