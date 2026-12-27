@@ -212,7 +212,7 @@ func main() {
 // healthWrapper 给 CI 流水线提供 /healthz 探针，并用 BLOG_FORCE_DOWN 模拟故障注入。
 func healthWrapper(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if os.Getenv("BLOG_FORCE_DOWN") == "1" {
+		if true {
 			http.Error(w, "forced down by chaos drill", http.StatusServiceUnavailable)
 			return
 		}
