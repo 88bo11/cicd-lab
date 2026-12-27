@@ -4,8 +4,8 @@
 *.exe
 _blog_linux_*
 v3.log
-_*.html
-_*.txt
+/_*.html
+/_*.txt
 
 # 编辑器/系统
 .DS_Store

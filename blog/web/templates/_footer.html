@@ -1,0 +1,62 @@
+{{define "footer"}}
+<footer class="footer">
+  <div class="container footer-inner">
+    <pre class="ascii small" aria-hidden="true">   /\_/\
+  ( o.o )
+   > ^ <   meow~</pre>
+    <div class="footer-text">
+      <div>{{.Site.Site.Title}} · {{.Site.Site.Subtitle}}</div>
+      <div class="mono dim">
+        {{range $i, $l := .Site.Owner.Links}}{{if $i}} · {{end}}<a href="{{$l.URL}}" target="_blank" rel="noopener">{{$l.Label}}</a>{{end}}
+        · <a href="/feed.xml">rss</a>
+        · <span title="Go + SQLite，单二进制">powered by go</span>
+      </div>
+      {{if .Site.Site.ICPNumber}}<div class="mono dim"><a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">{{.Site.Site.ICPNumber}}</a></div>{{end}}
+    </div>
+    <div class="mono dim footer-stat">
+      {{if .Stats.Words}}words ≈ {{.Stats.Words}}<br>{{end}}© {{.Year}} {{.Site.Site.Author}}<br><span class="blink">▍</span>
+    </div>
+  </div>
+</footer>
+{{end}}
+
+{{define "post_card"}}
+<article class="card post-card reveal{{if eq .i 0}} card-wide{{end}}">
+  <div class="card-top mono dim">
+    <span class="num">{{printf "%03d" .p.ID}}</span>
+    <time datetime="{{.p.PublishedAt.Format "2006-01-02"}}">{{datefmt .p.PublishedAt}}</time>
+    <span>·</span><span>{{.p.ReadingMinutes}} min</span>
+    {{if .p.Pinned}}<span class="pin">↑ 置顶</span>{{end}}
+  </div>
+  <h3 class="card-title"><a href="/blog/{{.p.Slug}}">{{.p.Title}}</a></h3>
+  <p class="card-summary">{{.p.Summary}}</p>
+  <div class="card-bottom">
+    <div class="chips">{{range .p.Tags}}<a class="chip mono" href="/tag/{{.Slug}}">#{{.Name}}</a>{{end}}</div>
+    <a class="read mono" href="/blog/{{.p.Slug}}">read →</a>
+  </div>
+</article>
+{{end}}
+
+{{define "pager"}}
+{{if gt .Pages 1}}
+<nav class="pager mono">
+  {{if .Prev}}<a class="btn-ghost" href="{{.Prev}}">← prev</a>{{else}}<span class="btn-ghost disabled">← prev</span>{{end}}
+  <span class="dim">{{.Page}} / {{.Pages}}</span>
+  {{if .Next}}<a class="btn-ghost" href="{{.Next}}">next →</a>{{else}}<span class="btn-ghost disabled">next →</span>{{end}}
+</nav>
+{{end}}
+{{end}}
+
+{{define "section_title"}}
+<div class="section-title mono reveal"><span class="corner">┌─</span><span class="st-text">{{.}}</span><span class="st-line"></span><span class="corner">┐</span></div>
+{{end}}
+
+{{define "comment_form"}}
+<form class="comment-form terminal" method="post" action="{{.Action}}">
+  <input type="hidden" name="_csrf" value="{{.CSRF}}">
+  {{if .ParentID}}<input type="hidden" name="parent" value="{{.ParentID}}">{{end}}
+  <div class="t-head mono"><span>{{.Title}}</span><span class="dim">{{.User.Name}}@blog</span></div>
+  <textarea name="content" rows="{{if .Rows}}{{.Rows}}{{else}}4{{end}}" placeholder="{{.Placeholder}}" required maxlength="1000" {{if .AutoFocus}}autofocus{{end}}></textarea>
+  <div class="t-foot"><span class="mono dim">支持纯文本，1–1000 字</span><button class="btn mono" type="submit">发送 ▮</button></div>
+</form>
+{{end}}
